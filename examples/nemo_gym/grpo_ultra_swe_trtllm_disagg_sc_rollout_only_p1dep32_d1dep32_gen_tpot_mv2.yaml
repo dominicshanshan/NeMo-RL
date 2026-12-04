@@ -1,0 +1,28 @@
+# Rollout-only single-controller 1P1D gen_tpot recipe on TensorRT-LLM Modeling V2
+# (nemotron3_ultra_bf16__sm_100__dep32 target on both prefill and decode).
+# Needs TensorRT-LLM rl_swe_bench_nemotron_v4 with shuyixiong/TensorRT-LLM@perf/gen-lowconc-tpot
+# through 2d0f1d8efa (in-flight weight updates enabled on TRTLLM MoE under Modeling V2).
+defaults: grpo_ultra_swe_trtllm_disagg_sc_rollout_only_p1dep32_d1dep32_gen_tpot.yaml
+
+policy:
+  generation:
+    trtllm_kwargs:
+      # Nemotron-H Modeling V2 targets are opt-in ("auto" keeps Modeling V1); "require" fails
+      # loudly at startup instead of falling back.
+      modeling_v2: require
+    trtllm_cfg:
+      prefill_engine:
+        trtllm_kwargs:
+          env_overrides:
+            # Opt in to KV/Mamba prefix block reuse on the DEP32 Modeling V2 target.
+            TRTLLM_NEMOTRON_ULTRA_DEP32_BLOCK_REUSE: "1"
+            # Put the worker venv first on PATH so NVRTC JIT finds tensorrt_llm's CUDA headers.
+            PATH: "/opt/ray_venvs/nemo_rl.models.generation.trtllm.trtllm_worker_async.TrtllmAsyncGenerationWorker/bin:/usr/local/nvidia/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+      decode_engine:
+        trtllm_kwargs:
+          env_overrides:
+            TRTLLM_NEMOTRON_ULTRA_DEP32_BLOCK_REUSE: "1"
+            TRTLLM_NEMOTRON_ULTRA_DEP32_MOE_FRONT_FIRST: "1"
+            TRTLLM_NEMOTRON_ULTRA_DEP32_SPLITK_MAX_ROWS: "32"
+            TRTLLM_NEMOTRON_ULTRA_DEP32_FI_SSU_MIN_ROWS: "8"
+            PATH: "/opt/ray_venvs/nemo_rl.models.generation.trtllm.trtllm_worker_async.TrtllmAsyncGenerationWorker/bin:/usr/local/nvidia/bin:/usr/local/cuda/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
