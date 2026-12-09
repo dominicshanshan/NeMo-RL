@@ -494,3 +494,24 @@ def test_timeline_fields_ignore_missing_or_malformed_stamps():
     attach_timeline_fields(payload, {"x-nemo-fe-recv-us": "abc"}, None)
 
     assert payload == {"choices": []}
+
+
+def test_skipped_generation_logprobs_become_zeros_on_the_message():
+    """With skip_generation_logprobs the engines return no logprobs: the message Gym reads still
+    carries one entry per generated token, and the public logprobs stay absent."""
+    payload = attach_rollout_fields(
+        _disagg_response(token_ids=[4, 5, 6]), fill_missing_logprobs=True
+    )
+
+    message = payload["choices"][0]["message"]
+    assert message["generation_token_ids"] == [4, 5, 6]
+    assert message["generation_log_probs"] == [0.0, 0.0, 0.0]
+    assert "logprobs" not in payload["choices"][0]
+
+
+def test_missing_generation_logprobs_are_not_filled_unless_skipped():
+    """Without the opt-in a response missing logprobs is left without them, so Gym fails loudly
+    instead of training on zeros."""
+    payload = attach_rollout_fields(_disagg_response(token_ids=[4, 5]))
+
+    assert "generation_log_probs" not in payload["choices"][0]["message"]

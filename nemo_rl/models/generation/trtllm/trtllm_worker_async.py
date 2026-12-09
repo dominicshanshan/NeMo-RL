@@ -470,6 +470,9 @@ class TrtllmAsyncGenerationWorkerImpl:
             tool_parser=self.engine_cfg.get("tool_parser"),
             reasoning_parser=self.engine_cfg.get("reasoning_parser"),
             chat_template=self.engine_cfg.get("chat_template"),
+            skip_generation_logprobs=bool(
+                self.cfg["trtllm_cfg"].get("skip_generation_logprobs")
+            ),
         )
         # host:port of the URL just returned; the disagg server is configured
         # with addresses, not URLs.
@@ -791,7 +794,7 @@ class TrtllmAsyncGenerationWorkerImpl:
             # response sequence matches HF / vLLM behavior. Required for
             # logprob alignment with training-side Megatron.
             include_stop_str_in_output=True,
-            logprobs=True,
+            logprobs=not self.cfg["trtllm_cfg"].get("skip_generation_logprobs"),
             logprobs_simple_format=True,
         )
 

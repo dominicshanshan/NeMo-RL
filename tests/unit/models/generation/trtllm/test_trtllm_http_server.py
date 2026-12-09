@@ -629,3 +629,28 @@ def test_the_context_leg_omits_timeline_fields_when_disabled(
     )
 
     assert not [key for key in body if key.startswith("nemo_")]
+
+
+def test_http_sampling_params_skip_logprobs_when_asked():
+    """trtllm_cfg.skip_generation_logprobs asks the engine for no logprobs (speculative decoding
+    returns none); everything else is sampled as before."""
+    sampling_params_cls = MagicMock()
+
+    _build_sampling_params(
+        sampling_params_cls,
+        sampling_config={"temperature": 1.0, "top_p": 1.0, "top_k": None},
+        stop_token_ids=None,
+        max_tokens=8,
+        return_logprobs=False,
+    )
+
+    sampling_params_cls.assert_called_once_with(
+        temperature=1.0,
+        top_p=1.0,
+        top_k=0,
+        max_tokens=8,
+        stop_token_ids=None,
+        include_stop_str_in_output=True,
+        logprobs=False,
+        logprobs_simple_format=True,
+    )

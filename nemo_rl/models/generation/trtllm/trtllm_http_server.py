@@ -521,6 +521,7 @@ def _build_sampling_params(
     sampling_config: dict[str, Any],
     stop_token_ids: list[int] | None,
     max_tokens: int,
+    return_logprobs: bool = True,
 ) -> Any:
     """Build the TRT-LLM sampling params for one HTTP rollout request.
 
@@ -534,6 +535,8 @@ def _build_sampling_params(
         sampling_config: NeMo-RL generation config (temperature / top_p / top_k).
         stop_token_ids: Extra stop tokens from the generation config, if any.
         max_tokens: Output cap for this request, already clamped to the context window.
+        return_logprobs: Whether the engine returns each generated token's logprob;
+            off under ``trtllm_cfg.skip_generation_logprobs``.
 
     Returns:
         A ``SamplingParams`` instance to hand to ``llm.generate_async``.
@@ -549,7 +552,7 @@ def _build_sampling_params(
         stop_token_ids=stop_ids or None,
         # Include generated stop tokens so generation_token_ids stays contiguous with the next turn's prompt.
         include_stop_str_in_output=True,
-        logprobs=True,
+        logprobs=return_logprobs,
         logprobs_simple_format=True,
     )
 
@@ -567,6 +570,7 @@ def create_app(
     tool_parser: str | None = None,
     reasoning_parser: str | None = None,
     chat_template: str | None = None,
+    skip_generation_logprobs: bool = False,
 ) -> "FastAPI":
     """Build a FastAPI application backed by *llm* (``tensorrt_llm.LLM``).
 
@@ -582,6 +586,9 @@ def create_app(
         default_chat_template_kwargs: Server-side chat template defaults.
         tool_parser: Registered TRT-LLM tool parser name, or None to infer.
         reasoning_parser: Registered TRT-LLM reasoning parser name, or None.
+        chat_template: Jinja template overriding the tokenizer's own, or None.
+        skip_generation_logprobs: Generate without logprobs; the message Gym reads
+            gets zeros, one per generated token (``trtllm_cfg.skip_generation_logprobs``).
 
     Returns:
         The configured FastAPI application.
@@ -776,6 +783,7 @@ def create_app(
             sampling_config=active_sampling_config,
             stop_token_ids=stop_token_ids,
             max_tokens=max_tokens,
+            return_logprobs=not skip_generation_logprobs,
         )
         if _TL_EMIT_TIMELINE_FIELDS:
             # Per-request RequestPerfMetrics feed the timeline fields. Set on
@@ -887,7 +895,9 @@ def create_app(
         if disagg_params is None:
             msg_dict["prompt_token_ids"] = adj_prompt
             msg_dict["generation_token_ids"] = gen_token_ids
-            msg_dict["generation_log_probs"] = gen_logprobs
+            msg_dict["generation_log_probs"] = (
+                [0.0] * len(gen_token_ids) if skip_generation_logprobs else gen_logprobs
+            )
 
         response: dict[str, Any] = {
             "id": f"chatcmpl-{uuid.uuid4().hex[:12]}",
@@ -1163,6 +1173,7 @@ def start_server(
     tool_parser: str | None = None,
     reasoning_parser: str | None = None,
     chat_template: str | None = None,
+    skip_generation_logprobs: bool = False,
 ) -> "tuple[threading.Thread, str, Any]":
     """Start the HTTP server in a daemon thread and return (thread, base_url, server).
 
@@ -1208,6 +1219,7 @@ def start_server(
         tool_parser=tool_parser,
         reasoning_parser=reasoning_parser,
         chat_template=chat_template,
+        skip_generation_logprobs=skip_generation_logprobs,
     )
 
     config = uvicorn.Config(app, host=host, port=port, log_level="warning")

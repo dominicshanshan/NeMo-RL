@@ -745,3 +745,21 @@ def test_mnnvl_pd_placement_requires_capacity_for_both_roles(
         assert sorted(bundle for group in groups for bundle in group) == flat
         for group in groups:
             assert len({bundle // (8 * 4) for bundle in group}) == 1
+
+
+@pytest.mark.parametrize(
+    ("skip", "trains", "refused"),
+    [(True, True, True), (True, False, False), (False, True, False), (None, True, False)],
+    ids=["skip_and_train", "skip_rollout_only", "logprobs_and_train", "unset"],
+)
+def test_skipped_generation_logprobs_are_refused_in_a_run_that_trains(skip, trains, refused):
+    """Zeros for the generation logprobs are fine without a trainer, and refused with one."""
+    from nemo_rl.models.generation.trtllm.config import reject_skipped_generation_logprobs
+
+    trtllm_cfg = {} if skip is None else {"skip_generation_logprobs": skip}
+    generation_config = {"backend": "trtllm", "trtllm_cfg": trtllm_cfg}
+    if refused:
+        with pytest.raises(ValueError, match="skip_generation_logprobs"):
+            reject_skipped_generation_logprobs(generation_config, trains=trains)
+    else:
+        reject_skipped_generation_logprobs(generation_config, trains=trains)

@@ -173,7 +173,9 @@ def generation_token_ids(choice: dict[str, Any]) -> Optional[list[int]]:
     return ids or None
 
 
-def attach_rollout_fields(payload: dict[str, Any]) -> dict[str, Any]:
+def attach_rollout_fields(
+    payload: dict[str, Any], *, fill_missing_logprobs: bool = False
+) -> dict[str, Any]:
     """Re-attach, in place, the fields NeMo-Gym reads off ``choices[].message``.
 
     The counterpart of the aggregated path's ``msg_dict`` assignment in
@@ -184,6 +186,10 @@ def attach_rollout_fields(payload: dict[str, Any]) -> dict[str, Any]:
     a message missing ``generation_token_ids`` is skipped outright by
     ``nemo_gym.py``, silently dropping that turn's training data -- which is why
     this lives at module level with no ``tensorrt_llm`` import in its way.
+
+    With ``fill_missing_logprobs`` (``trtllm_cfg.skip_generation_logprobs``: the
+    engines return no logprobs) a response without them gets zeros, one per
+    generated token, where Gym reads ``generation_log_probs``.
     """
     choices = payload.get("choices") or []
     if not choices:
@@ -204,6 +210,8 @@ def attach_rollout_fields(payload: dict[str, Any]) -> dict[str, Any]:
     content = (choice.get("logprobs") or {}).get("content")
     if content:
         message["generation_log_probs"] = [entry.get("logprob") for entry in content]
+    elif fill_missing_logprobs and token_ids is not None:
+        message["generation_log_probs"] = [0.0] * len(token_ids)
 
     return payload
 
@@ -405,6 +413,7 @@ def _build_adaptor_class() -> type:
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             self._tokenize_fn = kwargs.pop("tokenize_fn", None)
             self._capture_host = kwargs.pop("capture_host", None)
+            self._skip_generation_logprobs = kwargs.pop("skip_generation_logprobs")
             super().__init__(*args, **kwargs)
             self._uvicorn: Any = None
             self._install_request_adaptor()
@@ -495,7 +504,10 @@ def _build_adaptor_class() -> type:
                 # so it can be unit-tested against the exact payload
                 # trtllm_http_server emits; only the JSONResponse re-wrap
                 # belongs to this subclass.
-                payload = attach_rollout_fields(json.loads(bytes(response.body)))
+                payload = attach_rollout_fields(
+                    json.loads(bytes(response.body)),
+                    fill_missing_logprobs=self._skip_generation_logprobs,
+                )
                 if _TL_EMIT_TIMELINE_FIELDS:
                     attach_timeline_fields(
                         payload,
@@ -577,11 +589,14 @@ def start_server(
     req_timeout_secs: int = 1800,
     tokenize_fn: Any = None,
     capture_host: Optional[TrtllmCaptureHost] = None,
+    skip_generation_logprobs: bool = False,
 ) -> "tuple[threading.Thread, str, Any]":
     """Start the disagg server in a daemon thread and return (thread, base_url, server).
 
     ``capture_host`` installs token capture around the chat route; it needs
     ``tokenize_fn``, which renders the exact prompt the capture admits.
+    ``skip_generation_logprobs`` fills zeros where the engines return no logprobs
+    (see :func:`attach_rollout_fields`).
     """
     if capture_host is not None and tokenize_fn is None:
         raise ValueError("token capture on the disagg frontend requires tokenize_fn")
@@ -617,6 +632,7 @@ def start_server(
         coordinator_url=None,
         tokenize_fn=tokenize_fn,
         capture_host=capture_host,
+        skip_generation_logprobs=skip_generation_logprobs,
     )
 
     def _run() -> None:
@@ -700,6 +716,7 @@ class DisaggServerActorImpl:
         model_name: Optional[str] = None,
         default_chat_template_kwargs: Optional[dict[str, Any]] = None,
         chat_template: Optional[str] = None,
+        skip_generation_logprobs: bool = False,
     ) -> None:
         # node_id keys the snowflake request-id mint (process_id is hardwired
         # to 0 without a coordinator, and time.monotonic() shares an origin
@@ -724,7 +741,11 @@ class DisaggServerActorImpl:
             )
             self._capture = TrtllmCaptureHost()
         self._thread, self._base_url, self._server = start_server(
-            config, port=self._port, tokenize_fn=tokenize_fn, capture_host=self._capture
+            config,
+            port=self._port,
+            tokenize_fn=tokenize_fn,
+            capture_host=self._capture,
+            skip_generation_logprobs=skip_generation_logprobs,
         )
 
     def setup_token_capture(self, dp_cfg: Any, staging_partition: str) -> None:

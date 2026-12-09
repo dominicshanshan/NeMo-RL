@@ -1,0 +1,25 @@
+# Rollout-only single-controller 1P1D gen_tpot recipe on TensorRT-LLM Modeling V2 with one-model
+# MTP-Eagle: both engines (nemotron3_ultra_bf16__sm_100__dep32) draft with the checkpoint's own MTP
+# module (num_nextn_predict_layers 1, pattern "*E"); no separate draft checkpoint.
+# Needs TensorRT-LLM rl_swe_bench_nemotron_v5 with dominicw/nemotron-ultra-dep32-mtp (Modeling V2
+# MTP on dep32, and rejection-sampled verification of the first step after a PD handoff).
+# Sweep the draft length with policy.generation.trtllm_kwargs.speculative_config.max_draft_len=1|2|3.
+defaults: grpo_ultra_swe_trtllm_disagg_sc_rollout_only_p1dep32_d1dep32_gen_tpot_mv2.yaml
+
+policy:
+  generation:
+    trtllm_kwargs:
+      # Shared by both roles: the prefill engine writes the MTP layer's KV for the prompt, and the
+      # KV transfer requires the same draft layers on both sides. Each role's MTP experts run on
+      # its own moe_config.backend (MEGAMOE_CUTEDSL prefill, TRTLLM decode).
+      speculative_config:
+        decoding_type: MTP
+        max_draft_len: 1
+        # temperature 1.0: lossless rejection sampling instead of exact-match acceptance.
+        use_rejection_sampling: true
+        rejection_sample_method: standard
+        # The train profile is temperature-only (top_p 1.0, top_k null).
+        advanced_sampling_mode: no_topk_no_topp
+    trtllm_cfg:
+      # One-model speculative decoding returns no logprobs; the cpu train backend reads none.
+      skip_generation_logprobs: true

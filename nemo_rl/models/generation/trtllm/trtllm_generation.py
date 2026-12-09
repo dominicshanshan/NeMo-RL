@@ -829,6 +829,9 @@ class TrtllmGeneration(GenerationInterface):
                     "default_chat_template_kwargs"
                 ),
                 "chat_template": self.cfg["trtllm_cfg"].get("chat_template"),
+                "skip_generation_logprobs": bool(
+                    self.cfg["trtllm_cfg"].get("skip_generation_logprobs")
+                ),
             }
             for fe_idx in range(n_fe):
                 # Its own CPU-only actor rather than an engine worker's
