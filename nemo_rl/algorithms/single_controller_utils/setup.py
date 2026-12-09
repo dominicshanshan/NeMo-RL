@@ -149,7 +149,10 @@ from nemo_rl.models.generation.megatron.megatron_generation import MegatronGener
 from nemo_rl.models.generation.sglang.config import SGLangConfig
 from nemo_rl.models.generation.sglang.sglang_generation import SGLangGeneration
 from nemo_rl.models.generation.trtllm import TrtllmConfig, TrtllmGeneration
-from nemo_rl.models.generation.trtllm.config import replica_width
+from nemo_rl.models.generation.trtllm.config import (
+    reject_skipped_generation_logprobs,
+    replica_width,
+)
 from nemo_rl.models.generation.vllm import VllmGeneration
 from nemo_rl.models.generation.vllm.config import VllmConfig
 from nemo_rl.models.megatron.router_replay import (
@@ -1289,6 +1292,7 @@ def setup_single_controller(
     if simulator is not None:
         validate_simulator_config(master_config, simulator)
     cpu_trainer = simulator is not None and simulator.uses_cpu_trainer
+    reject_skipped_generation_logprobs(generation_config, trains=not cpu_trainer)
     resolved_reward_penalty_config = resolve_reward_penalty_config(
         master_config.reward_penalties,
         tokenizer,

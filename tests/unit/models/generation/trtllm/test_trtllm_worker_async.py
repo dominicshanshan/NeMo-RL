@@ -434,3 +434,13 @@ async def test_async_ipc_refit_checks_every_worker_result(result):
     worker.llm.collective_rpc.return_value = result
 
     assert await worker.update_weights_via_ipc_zmq_async() is False
+
+
+def test_build_sampling_params_skips_logprobs_when_asked():
+    """trtllm_cfg.skip_generation_logprobs reaches the direct generate() path too."""
+    worker = _worker()
+    worker.cfg["trtllm_cfg"]["skip_generation_logprobs"] = True
+
+    worker._build_sampling_params(greedy=False)
+
+    assert worker.TrtSamplingParams.call_args.kwargs["logprobs"] is False

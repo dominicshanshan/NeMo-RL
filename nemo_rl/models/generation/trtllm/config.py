@@ -124,6 +124,12 @@ class TrtllmSpecificArgs(TrtllmEngineKnobs):
     #   "qwen3_coder" -> Qwen3CoderToolParser  (XML format: <function=...>)
     tool_parser: NotRequired[str]
     reasoning_parser: NotRequired[str]
+    # Generate without per-token logprobs, which TRT-LLM's one-model speculative
+    # decoding (trtllm_kwargs.speculative_config, e.g. MTP) cannot return. Rollouts
+    # then carry zeros where Gym and the data plane read generation logprobs, so
+    # only a run without a trainer accepts it: the rollout-only simulator with the
+    # cpu train backend.
+    skip_generation_logprobs: NotRequired[bool]
 
     # Per-role engine overrides under PD disaggregation. As written, a role
     # names only what differs from the shared values above, and keys outside
@@ -144,6 +150,36 @@ class TrtllmConfig(GenerationConfig):
     # every engine -- a single engine's are trtllm_cfg.{prefill,decode}_engine.trtllm_kwargs,
     # which are deep-merged over these.
     trtllm_kwargs: NotRequired[dict[str, Any]]
+
+
+def reject_skipped_generation_logprobs(
+    generation_config: dict[str, Any], *, trains: bool
+) -> None:
+    """Refuse ``trtllm_cfg.skip_generation_logprobs`` in a run that trains.
+
+    Its rollouts carry zeros for the generation logprobs, which a trainer would read
+    as the behaviour policy's (importance weights, mismatch metrics) without error.
+
+    Args:
+        generation_config: ``policy.generation``.
+        trains: Whether the run updates the policy from its rollouts: every run but
+            the rollout-only simulator with the cpu train backend.
+
+    Raises:
+        ValueError: The TRT-LLM backend skips generation logprobs and the run trains.
+    """
+    if (
+        trains
+        and generation_config["backend"] == "trtllm"
+        and generation_config["trtllm_cfg"].get("skip_generation_logprobs")
+    ):
+        raise ValueError(
+            "policy.generation.trtllm_cfg.skip_generation_logprobs=true returns zeros for "
+            "the generation logprobs, which training reads as the behaviour policy's; it "
+            "is for rollout-only runs without a trainer (run_single_controller_simulator.py "
+            "--mode rollout_only --train-backend cpu). Drop it, and with it the "
+            "speculative_config TRT-LLM cannot return logprobs under."
+        )
 
 
 def _as_dict(raw: Any) -> dict[str, Any]:

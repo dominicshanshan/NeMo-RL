@@ -139,6 +139,7 @@ from nemo_rl.models.generation.sglang.config import SGLangConfig
 from nemo_rl.models.generation.sglang.sglang_generation import SGLangGeneration
 from nemo_rl.models.generation.trtllm import TrtllmConfig, TrtllmGeneration
 from nemo_rl.models.generation.trtllm.config import (
+    reject_skipped_generation_logprobs,
     replica_width,
     resolve_disagg_layout,
 )
@@ -729,6 +730,7 @@ def setup(
             "SingleController token-capture path"
         )
     configure_lora_refit(policy_config)
+    reject_skipped_generation_logprobs(generation_config, trains=True)
     if generation_config["backend"] == "vllm":
         normalize_nvfp4_pertoken_policy_config(policy_config, entry_point="grpo")
         normalize_vllm_refit_config(cast(VllmConfig, generation_config))
