@@ -783,6 +783,7 @@ class TrtllmAsyncGenerationWorkerImpl:
         temperature = 0.0 if greedy else self.cfg["temperature"]
 
         stop_ids = list(self.cfg.get("stop_token_ids") or [])
+        return_logprobs = not self.cfg["trtllm_cfg"].get("skip_generation_logprobs")
 
         return self.TrtSamplingParams(
             temperature=temperature,
@@ -794,8 +795,9 @@ class TrtllmAsyncGenerationWorkerImpl:
             # response sequence matches HF / vLLM behavior. Required for
             # logprob alignment with training-side Megatron.
             include_stop_str_in_output=True,
-            logprobs=not self.cfg["trtllm_cfg"].get("skip_generation_logprobs"),
-            logprobs_simple_format=True,
+            logprobs=return_logprobs,
+            # TRT-LLM accepts the simple format only together with logprobs.
+            logprobs_simple_format=return_logprobs,
         )
 
 

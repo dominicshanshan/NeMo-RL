@@ -443,4 +443,5 @@ def test_build_sampling_params_skips_logprobs_when_asked():
 
     worker._build_sampling_params(greedy=False)
 
-    assert worker.TrtSamplingParams.call_args.kwargs["logprobs"] is False
+    kwargs = worker.TrtSamplingParams.call_args.kwargs
+    assert kwargs["logprobs"] is False and kwargs["logprobs_simple_format"] is False

@@ -652,5 +652,5 @@ def test_http_sampling_params_skip_logprobs_when_asked():
         stop_token_ids=None,
         include_stop_str_in_output=True,
         logprobs=False,
-        logprobs_simple_format=True,
+        logprobs_simple_format=False,
     )
