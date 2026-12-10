@@ -553,7 +553,8 @@ def _build_sampling_params(
         # Include generated stop tokens so generation_token_ids stays contiguous with the next turn's prompt.
         include_stop_str_in_output=True,
         logprobs=return_logprobs,
-        logprobs_simple_format=True,
+        # TRT-LLM accepts the simple format only together with logprobs.
+        logprobs_simple_format=return_logprobs,
     )
 
 
