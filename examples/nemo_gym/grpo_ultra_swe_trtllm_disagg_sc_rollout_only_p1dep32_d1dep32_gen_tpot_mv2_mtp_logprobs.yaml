@@ -1,0 +1,9 @@
+defaults: grpo_ultra_swe_trtllm_disagg_sc_rollout_only_p1dep32_d1dep32_gen_tpot_mv2_mtp.yaml
+
+policy:
+  generation:
+    trtllm_kwargs:
+      speculative_config:
+        return_logprobs: true
+    trtllm_cfg:
+      skip_generation_logprobs: false
