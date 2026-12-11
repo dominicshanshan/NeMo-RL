@@ -1,0 +1,16 @@
+# Rollout-only single-controller 1P2D (1x DEP32 prefill + 2x DEP32 decode = 96 GPUs, 24 GB200 nodes)
+# gen_tpot recipe on TensorRT-LLM Modeling V2, matching job 625198's setup with 2 DEP32 decode engines.
+defaults: grpo_ultra_swe_trtllm_disagg_sc_rollout_only_p1dep32_d1dep32_gen_tpot_mv2.yaml
+
+cluster:
+  num_nodes: 24
+  segment_size: 8
+
+policy:
+  generation:
+    disaggregation:
+      num_prefill_engines: 1
+      num_decode_engines: 2
+    colocated:
+      resources:
+        num_nodes: 24

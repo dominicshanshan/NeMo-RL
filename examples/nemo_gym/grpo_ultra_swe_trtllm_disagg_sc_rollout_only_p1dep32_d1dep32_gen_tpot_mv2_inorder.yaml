@@ -1,0 +1,17 @@
+defaults: grpo_ultra_swe_trtllm_disagg_sc_rollout_only_p1dep32_d1dep32_gen_tpot_mv2.yaml
+
+async_rl:
+  _override_: true
+  diagnostics: true
+  sampler:
+    name: in_order
+    max_lookahead_versions: 1
+  min_groups_for_streaming_train: ${grpo.num_prompts_per_step}
+  max_inflight_prompts: ${mul:2,${grpo.num_prompts_per_step}}
+  max_buffered_rollouts: ${mul:2,${grpo.num_prompts_per_step}}
+  recompute_kv_cache_after_weight_updates: false
+  generation_fleet_health:
+    refit_timeout_s: null
+  stall_watchdog:
+    interval_s: 10
+    stall_timeout_s: 7200
